@@ -2,6 +2,10 @@ import { Utils } from '../utils.js'
 import { GAME_SCALE } from '../constants.js'
 import { Enemy } from './enemy.js'
 import { TAU, volume, paint, rim, light, eye, tentacle, fangs, healthBar } from './creature-art.js'
+import { windupFraction } from './feel.js'
+
+// Seconds before a teleport during which the skull flickers and fades.
+const TELEPORT_WARNING = 0.3;
 
 export class AlienGhost extends Enemy {
     constructor(canvasW, canvasH) {
@@ -50,7 +54,8 @@ export class AlienGhost extends Enemy {
 
     // Skull specter — a bone-white skull with cold fire in its sockets and
     // a jaw that drops open as it wails, dragging a shroud of ectoplasm.
-    // On teleport it arrives as three skulls that snap together. Faces −X.
+    // On teleport it arrives as three skulls that snap together; just before
+    // it jumps, it stutters and fades so the jump is no surprise. Faces −X.
     draw(ctx) {
         if (!this.active) return;
         const r = this.radius;
@@ -114,7 +119,9 @@ export class AlienGhost extends Enemy {
             ctx.restore();
         };
 
-        const presence = 0.8 + 0.15 * Math.sin(t * 2);
+        const fading = windupFraction(this.teleportTimer, TELEPORT_WARNING);
+        const stutter = Math.sin(t * 90) > 0 ? 0.4 : 0.85;
+        const presence = (0.8 + 0.15 * Math.sin(t * 2)) * (1 - fading * stutter);
         if (flash > 0) {
             skull(-r * 1.4 * flash, -r * 0.5 * flash, 0.4);
             skull(r * 1.4 * flash, r * 0.5 * flash, 0.4);

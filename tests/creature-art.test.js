@@ -62,6 +62,26 @@ describe('enemy portraits', () => {
         expect(calls.fill).toBeGreaterThan(3);
     });
 
+    // Each attacker caught mid-wind-up, just after firing, and with the
+    // jellyfish's target closing in.
+    const windups = {
+        critter: () => Object.assign(new EnemyShip(1280, 720, 1), { x: 600, shootTimer: 0.1, kick: 0.5 }),
+        'brood critter': () => Object.assign(new EnemyShip(1280, 720, 2), { x: 600, shootTimer: 0.2 }),
+        spider: () => Object.assign(new SpiderDrone(1280, 720), { x: 600, shootTimer: 0.1, kick: 0.5 }),
+        octopus: () => Object.assign(new Bomber(1280, 720), { x: 600, shootTimer: 0.1, kick: 0.5 }),
+        'devil fireball': () => Object.assign(new AlienDevil(1280, 720), { x: 600, shootTimer: 0.1, kick: 0.5 }),
+        'devil charge': () => Object.assign(new AlienDevil(1280, 720), { x: 600, chargeTimer: 0.1 }),
+        jellyfish: () => Object.assign(new SpaceMine(1280, 720), { playerDist: 100 }),
+        ghost: () => Object.assign(new AlienGhost(1280, 720), { teleportTimer: 0.1 }),
+    };
+
+    it.each(Object.entries(windups))('%s paints mid-wind-up', (_name, make) => {
+        const enemy = make();
+        const { ctx, calls } = recordingContext();
+        enemy.draw(ctx);
+        expect(calls.fill).toBeGreaterThan(3);
+    });
+
     it('a cloaked chameleon shows only its eyes', () => {
         const visible = new StealthFighter(1280, 720);
         visible.time = visible.cloakCycle * 0.25;

@@ -2,6 +2,7 @@ import { Utils } from '../utils.js'
 import { GAME_SCALE } from '../constants.js'
 import { Enemy } from './enemy.js'
 import { volume, paint, light, eye, tentacle, fangs, horn, crack, healthBar } from './creature-art.js'
+import { WINDUP, KICK_TIME, windupFraction, decay } from './feel.js'
 
 export class AlienDevil extends Enemy {
     constructor(canvasW, canvasH) {
@@ -32,11 +33,13 @@ export class AlienDevil extends Enemy {
 
         // Visual
         this.time = 0;
+        this.kick = 0; // 1 → 0 just after a fireball
         this.active = true;
     }
 
     update(dt, playerY, projectilePool, audio) {
         this.time += dt;
+        this.kick = decay(this.kick, dt, KICK_TIME);
 
         if (this.charging) {
             this.x += this.chargeSpeed * dt;
@@ -70,6 +73,7 @@ export class AlienDevil extends Enemy {
         this.shootTimer -= dt;
         if (this.shootTimer <= 0 && this.x < this.canvas_w - 50) {
             this.shootTimer = this.shootInterval;
+            this.kick = 1;
             const p = projectilePool.get();
             if (p) {
                 p.init(this.x - this.radius, this.y,
@@ -82,18 +86,29 @@ export class AlienDevil extends Enemy {
 
     // Devil — a horned head of cracked, glowing rock with slit eyes, a
     // furnace grin and a mane of fire that streams out when it charges.
-    // Faces the player head-on.
+    // Faces the player head-on. Two tells: before a fireball the maw gapes
+    // and blazes; before a charge the head pulls back and shudders while
+    // the mane flares red.
     draw(ctx) {
         if (!this.active) return;
         const r = this.radius;
         const t = this.time;
         const heat = 0.6 + 0.4 * Math.sin(t * 7);
+        const spit = this.x < this.canvas_w - 50 ? windupFraction(this.shootTimer, WINDUP) : 0;
+        const brace = !this.charging && this.x < this.canvas_w - 100
+            ? windupFraction(this.chargeTimer, WINDUP) : 0;
+        const kick = this.kick || 0;
 
         ctx.save();
-        ctx.translate(this.x, this.y);
+        ctx.translate(
+            this.x + r * (0.35 * brace + 0.16 * kick * kick) + Math.sin(t * 70) * r * 0.07 * brace,
+            this.y + Math.cos(t * 55) * r * 0.07 * brace);
 
-        // Fire streaming behind — longer and hotter mid-charge
-        const blaze = this.charging ? 2.4 : 1.2;
+        if (brace > 0) light(ctx, '#ff2a2a', 0, 0, r * 2.8, 0.5 * brace);
+
+        // Fire streaming behind — longer and hotter mid-charge, flaring as
+        // it braces for one
+        const blaze = this.charging ? 2.4 : 1.2 + 1.1 * brace;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         for (let i = 0; i < 5; i++) {
@@ -126,19 +141,20 @@ export class AlienDevil extends Enemy {
             ctx.save();
             ctx.translate(side * r * 0.34, -r * 0.12);
             ctx.rotate(side * 0.5);
-            eye(ctx, 0, 0, r * 0.19, { iris: '#ffe14a', slit: true, lid: 0.5 });
+            eye(ctx, 0, 0, r * 0.19, { iris: brace > 0.5 ? '#ff5a2a' : '#ffe14a', slit: true, lid: 0.5 - 0.35 * brace });
             ctx.restore();
         }
 
         // Maw: a black gash lit from the throat, teeth meeting across it
-        const gape = r * (0.2 + 0.1 * heat);
+        const gape = r * (0.2 + 0.1 * heat + 0.22 * spit);
         ctx.beginPath();
         ctx.moveTo(-r * 0.5, r * 0.26);
         ctx.quadraticCurveTo(0, r * 0.4, r * 0.5, r * 0.26);
         ctx.quadraticCurveTo(0, r * 0.4 + gape * 2.2, -r * 0.5, r * 0.26);
         ctx.closePath();
         paint(ctx, '#160406', 1.2);
-        light(ctx, '#ff8a1f', 0, r * 0.5 + gape * 0.5, r * 0.55, 0.9);
+        light(ctx, '#ff8a1f', 0, r * 0.5 + gape * 0.5, r * (0.55 + 0.75 * spit), 0.9);
+        if (spit > 0) light(ctx, '#ffe07a', 0, r * 0.5 + gape * 0.5, r * (0.3 + 0.5 * spit), spit);
         fangs(ctx, -r * 0.42, r * 0.3, r * 0.42, r * 0.3, 7, r * 0.17, 0, 1, '#f1e2c4');
         fangs(ctx, -r * 0.26, r * 0.42 + gape * 1.25, r * 0.26, r * 0.42 + gape * 1.25, 4, r * 0.15, 0, -1, '#f1e2c4');
 

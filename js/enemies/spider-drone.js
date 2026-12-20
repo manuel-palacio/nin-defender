@@ -1,7 +1,8 @@
 import { Utils } from '../utils.js'
 import { GAME_SCALE } from '../constants.js'
 import { Enemy } from './enemy.js'
-import { TAU, orb, rim, eye, leg, fangs, horn, healthBar } from './creature-art.js'
+import { TAU, orb, rim, light, eye, leg, fangs, horn, healthBar } from './creature-art.js'
+import { WINDUP, KICK_TIME, windupFraction, decay } from './feel.js'
 
 export class SpiderDrone extends Enemy {
     constructor(canvasW, canvasH) {
@@ -36,12 +37,14 @@ export class SpiderDrone extends Enemy {
 
         // Eye glow
         this.eyePulse = 0;
+        this.kick = 0; // 1 → 0 just after a shot
         this.active = true;
     }
 
     update(dt, playerY, projectilePool, audio) {
         this.time += dt;
         this.eyePulse += dt;
+        this.kick = decay(this.kick, dt, KICK_TIME);
         this.x += this.vx * dt;
 
         // Erratic vertical crawl
@@ -58,6 +61,7 @@ export class SpiderDrone extends Enemy {
         this.shootTimer -= dt;
         if (this.shootTimer <= 0 && this.x < this.canvas_w - 50) {
             this.shootTimer = this.shootInterval;
+            this.kick = 1;
             this.shootWeb(projectilePool, audio);
         }
     }
@@ -79,14 +83,17 @@ export class SpiderDrone extends Enemy {
 
     // Face-spider — a pale abdomen marked like a screaming skull, a dark
     // head studded with red eyes, fangs, and eight high-stepping legs.
-    // Faces −X.
+    // Faces −X. Before spitting webs the abdomen swells and the fangs light
+    // up green; the spit kicks it back.
     draw(ctx) {
         if (!this.active) return;
         const r = this.radius;
         const t = this.time;
+        const windup = this.x < this.canvas_w - 50 ? windupFraction(this.shootTimer, WINDUP) : 0;
+        const kick = this.kick || 0;
 
         ctx.save();
-        ctx.translate(this.x, this.y);
+        ctx.translate(this.x + r * 0.22 * kick * kick, this.y);
 
         for (const side of [-1, 1]) {
             for (let i = 0; i < this.legCount; i++) {
@@ -102,9 +109,10 @@ export class SpiderDrone extends Enemy {
         }
 
         // Abdomen with the skull marking
-        const ax = r * 0.42;
-        orb(ctx, ax, 0, r * 0.66, r * 0.6, 48, 26, 64);
-        rim(ctx, ax, 0, r * 0.66, r * 0.6, 'rgba(255, 255, 255, 0.7)', r * 0.06);
+        const ax = r * (0.42 + 0.1 * windup);
+        const swell = 1 + 0.28 * windup;
+        orb(ctx, ax, 0, r * 0.66 * swell, r * 0.6 * swell, 48, 26, 64);
+        rim(ctx, ax, 0, r * 0.66 * swell, r * 0.6 * swell, 'rgba(255, 255, 255, 0.7)', r * 0.06);
         const gape = 0.5 + 0.5 * Math.sin(t * 2.5);
         ctx.fillStyle = 'rgba(20, 6, 10, 0.88)';
         for (const side of [-1, 1]) {
@@ -120,7 +128,12 @@ export class SpiderDrone extends Enemy {
         const hx = -r * 0.42;
         for (const side of [-1, 1]) {
             horn(ctx, hx - r * 0.3, side * r * 0.14, hx - r * 0.72, side * r * 0.05,
-                r * 0.14, side * r * 0.1, '#eadfc8');
+                r * 0.14, side * r * 0.1, windup > 0.5 ? '#c8ffa0' : '#eadfc8');
+        }
+        if (windup > 0) {
+            // Venom gathering on the fangs, the colour of the webs
+            light(ctx, '#66ff44', hx - r * 0.68, 0, r * (0.5 + 1.1 * windup), windup);
+            light(ctx, '#d8ffb0', hx - r * 0.7, 0, r * 0.45 * windup, windup);
         }
         orb(ctx, hx, 0, r * 0.44, r * 0.42, 100, 35, 20);
         rim(ctx, hx, 0, r * 0.44, r * 0.42, 'rgba(160, 255, 90, 0.6)', r * 0.05);

@@ -2,6 +2,7 @@ import { Utils } from '../utils.js'
 import { GAME_SCALE } from '../constants.js'
 import { Enemy } from './enemy.js'
 import { TAU, hsl, orb, rim, light, eye, leg, horn, healthBar } from './creature-art.js'
+import { WINDUP, KICK_TIME, windupFraction, decay } from './feel.js'
 
 export class EnemyShip extends Enemy {
     constructor(canvasW, canvasH, tier = 1, assets = {}) {
@@ -28,6 +29,7 @@ export class EnemyShip extends Enemy {
 
         // Visual
         this.time = 0;
+        this.kick = 0; // 1 → 0 just after a shot
         this.legPhase = Math.random() * Math.PI * 2;
         this.hue = tier === 1 ? Utils.randomInt(0, 30) : Utils.randomInt(260, 290);
     }
@@ -35,6 +37,7 @@ export class EnemyShip extends Enemy {
     update(dt, playerY, projectilePool, audio) {
         super.update(dt);
         this.time += dt;
+        this.kick = decay(this.kick, dt, KICK_TIME);
 
         // Drift toward player's Y
         if (playerY !== null) {
@@ -47,6 +50,7 @@ export class EnemyShip extends Enemy {
         this.shootTimer -= dt;
         if (this.shootTimer <= 0 && this.x < this.canvas_w - 50) {
             this.shootTimer = this.shootInterval;
+            this.kick = 1;
             this.fireAtPlayer(projectilePool, audio);
         }
     }
@@ -64,6 +68,8 @@ export class EnemyShip extends Enemy {
     // Armoured critter — three overlapping carapace plates, a head with
     // snapping mandibles and lantern eyes, six scuttling legs, a tail spike.
     // Tier 2 is the violet brood-carrier with glowing egg sacs. Faces −X.
+    // Before a shot it rears back with mandibles spread and eyes blazing;
+    // the shot kicks it back a touch further.
     draw(ctx) {
         if (!this.active) return;
         const r = this.radius;
@@ -72,9 +78,11 @@ export class EnemyShip extends Enemy {
         const hue = this.hue;
         const sat = big ? 55 : 78;
         const shell = big ? 32 : 38;
+        const windup = this.x < this.canvas_w - 50 ? windupFraction(this.shootTimer, WINDUP) : 0;
+        const kick = this.kick || 0;
 
         ctx.save();
-        ctx.translate(this.x, this.y);
+        ctx.translate(this.x + r * (0.16 * windup + 0.22 * kick * kick), this.y);
 
         for (const side of [-1, 1]) {
             for (let i = 0; i < 3; i++) {
@@ -107,7 +115,7 @@ export class EnemyShip extends Enemy {
         }
 
         // Mandibles snap open and shut ahead of the head
-        const bite = 0.2 + 0.2 * Math.sin(t * 9);
+        const bite = (0.2 + 0.2 * Math.sin(t * 9)) * (1 - windup) + 0.62 * windup;
         for (const side of [-1, 1]) {
             horn(ctx, -r * 0.78, side * r * 0.2, -r * 1.32, side * r * bite,
                 r * 0.17, side * r * 0.14, hsl(hue, 30, 74));
@@ -115,8 +123,13 @@ export class EnemyShip extends Enemy {
         orb(ctx, -r * 0.55, 0, r * 0.4, r * 0.42, hue, sat, shell - 8);
         rim(ctx, -r * 0.55, 0, r * 0.4, r * 0.42, hsl(hue, 60, 82, 0.6), r * 0.05);
         const iris = big ? '#ff5ce0' : '#ffc531';
-        eye(ctx, -r * 0.66, -r * 0.2, r * 0.12, { iris });
-        eye(ctx, -r * 0.66, r * 0.2, r * 0.12, { iris });
+        const eyeR = r * 0.12 * (1 + 0.55 * windup);
+        eye(ctx, -r * 0.66, -r * 0.2, eyeR, { iris, glowAlpha: 0.7 + 0.3 * windup });
+        eye(ctx, -r * 0.66, r * 0.2, eyeR, { iris, glowAlpha: 0.7 + 0.3 * windup });
+        if (windup > 0) {
+            // Shot charging between the mandibles, in the bullet's colour
+            light(ctx, '#ff3366', -r * 1.15, 0, r * (0.3 + 0.6 * windup), windup);
+        }
 
         healthBar(ctx, r, this.hp, this.maxHp);
         ctx.restore();
