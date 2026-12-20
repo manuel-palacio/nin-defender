@@ -144,6 +144,7 @@ All purchases persist across games via localStorage.
 - Life bar under player ship (green/orange/red)
 - Enemy bullets share one look (dark outline, magenta body, white core); planets dim during combat; on-screen enemy cap scales with screen area
 - Hit flash on damaged enemies, floating score popups
+- Regular enemies telegraph their attacks (a short wind-up pose before each shot, charge or teleport, a kick after firing; jellyfish pulse faster as the player nears), are knocked back and squashed by non-lethal hits, and sturdy ones land their death with a brief hit-stop
 - Animated lyrics: Impact font, per-word random colors, pop-in scale, slow fade
 - GAME_SCALE factor for mobile responsiveness
 - Auto cache-busting via build timestamp
