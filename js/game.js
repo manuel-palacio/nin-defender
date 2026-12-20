@@ -33,6 +33,11 @@ export const STATE = {
 
 const HIT_FLASH_DURATION = 0.08;
 const BOSS_HIT_STOP_COOLDOWN = 0.35;
+// Sturdy regular enemies (3+ max HP) freeze the frame briefly when they die,
+// rate-limited so chain reactions and kill streaks never stutter.
+const KILL_HIT_STOP_FRAMES = 2;
+const KILL_HIT_STOP_COOLDOWN = 0.3;
+const KILL_HIT_STOP_MIN_HP = 3;
 const BOSS_SHOVE_SPEED = 420;
 const GRAZE_MARGIN = 16;
 const FRONTLINE_BONUS = 1.5;     // kills made in the right half of the screen
@@ -159,6 +164,7 @@ export class Game {
         // Boss hits only freeze the frame every so often — with rapid fire,
         // a hit-stop per bullet froze most of the fight.
         this._bossHitStopCooldown = 0;
+        this._killHitStopCooldown = 0;
 
         // Pause menu
         this._pauseMenuIndex = 0;
@@ -250,6 +256,7 @@ export class Game {
         this.anim.stopVignette();
         this._hitStopFrames = 0;
         this._bossHitStopCooldown = 0;
+        this._killHitStopCooldown = 0;
         this.comboMilestoneFlash = null;
         this.skinUnlockFlash = null;
         this.state = STATE.PLAYING;
@@ -691,6 +698,7 @@ export class Game {
         }
 
         if (this._bossHitStopCooldown > 0) this._bossHitStopCooldown -= dt;
+        if (this._killHitStopCooldown > 0) this._killHitStopCooldown -= dt;
 
         // Enemies — visual movement slows under Time Warp
         this.spawner.bossActive = this.bossActive;
@@ -1048,8 +1056,18 @@ export class Game {
 
         if (e.type === 'asteroid') this.spawnAsteroidDebris(e);
         this.playKillEffects(e);
+        this.killHitStop(e);
         if (e.type === 'boss') this.onBossKilled();
         if (chainReaction) this.triggerChainReaction(e);
+    }
+
+    // A sturdy regular enemy lands its death with a 1-2 frame freeze. Never
+    // shortens a longer hit-stop already running.
+    killHitStop(e) {
+        if (e.type === 'boss' || (e.maxHp || 0) < KILL_HIT_STOP_MIN_HP) return;
+        if (this._killHitStopCooldown > 0) return;
+        this._killHitStopCooldown = KILL_HIT_STOP_COOLDOWN;
+        this._hitStopFrames = Math.max(this._hitStopFrames, KILL_HIT_STOP_FRAMES);
     }
 
     spawnAsteroidDebris(asteroid) {
