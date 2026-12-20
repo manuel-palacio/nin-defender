@@ -10,6 +10,7 @@ import { ProjectilePool } from './projectiles.js';
 import { Player } from './player.js';
 import { PowerUp, POWERUP_TYPES, POWERUP_KEYS } from './powerups.js';
 import { Boss, EnemySpawner, BOSS_NAMES, PHASES, Asteroid, SpiderDrone } from './enemies.js';
+import { applyRecoil } from './enemies/feel.js';
 import { Shop, SHOP_ITEMS } from './shop.js';
 import { Anim } from './animations.js';
 import { UIRenderer } from './ui.js';
@@ -647,6 +648,9 @@ export class Game {
                 if (Math.abs(e.y - beamY) > (e.radius || 0) + beamHalfWidth) continue;
                 e.hitFlash = HIT_FLASH_DURATION;
                 if (e.takeDamage(dmgThisFrame)) this.killEnemy(e);
+                // A fresh shove each time the last one settles: the beam
+                // makes its target shudder instead of pinning it back.
+                else if (e.type !== 'boss' && !(e.recoil > 0)) applyRecoil(e);
             }
             this._laserBeam = { x1: beamX, y1: beamY, x2: this.canvas.width, y2: beamY };
             // Continuous low rumble while firing (per #61 AC mention)
@@ -926,7 +930,7 @@ export class Game {
                 } else {
                     bullet.active = false;
                 }
-                this.damageEnemy(e, bullet.damage);
+                this.damageEnemy(e, bullet.damage, bullet.vx, bullet.vy);
                 break;
             }
         }
@@ -1008,7 +1012,8 @@ export class Game {
     }
 
     // Boss hits feel weighty: brief hit-stop + theme-color flash, rate-limited.
-    damageEnemy(e, damage) {
+    // Regular enemies that survive are knocked back along the shot (dirX, dirY).
+    damageEnemy(e, damage, dirX = 1, dirY = 0) {
         e.hitFlash = HIT_FLASH_DURATION;
         if (e.type === 'boss' && this._bossHitStopCooldown <= 0) {
             this._bossHitStopCooldown = BOSS_HIT_STOP_COOLDOWN;
@@ -1018,6 +1023,7 @@ export class Game {
         if (e.takeDamage(damage)) {
             this.killEnemy(e);
         } else {
+            if (e.type !== 'boss') applyRecoil(e, dirX, dirY);
             this.particles.createExplosion(e.x, e.y, '#ffffff', 6, 120, 0.2, 2);
             this.audio.playImpact();
         }
@@ -1179,6 +1185,7 @@ export class Game {
             if (other.takeDamage(1)) {
                 this.killEnemy(other, { chainReaction: false });
             } else {
+                if (other.type !== 'boss') applyRecoil(other, other.x - source.x, other.y - source.y);
                 this.particles.createExplosion(other.x, other.y, '#ffaa00', 8, 100, 0.3, 2);
             }
         }

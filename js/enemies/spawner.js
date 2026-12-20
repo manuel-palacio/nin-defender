@@ -11,6 +11,7 @@ import { AlienGhost } from './alien-ghost.js'
 import { AlienDevil } from './alien-devil.js'
 import { Boss } from './boss.js'
 import { drawGlow } from '../glow.js'
+import { RECOIL_TIME, decay, recoilPose } from './feel.js'
 
 export const PHASES = [
     // Tuned against a live play-test (2026-06): the previous curve (3000 for
@@ -153,6 +154,7 @@ export class EnemySpawner {
                     e.update(dt);
             }
             if (e.hitFlash > 0) e.hitFlash -= dt;
+            if (e.recoil > 0) e.recoil = decay(e.recoil, dt, RECOIL_TIME);
             if (!e.active || e.isOffScreen(canvasW, canvasH)) {
                 this.enemies.splice(i, 1);
             }
@@ -334,9 +336,26 @@ export class EnemySpawner {
             if (!e.active) continue;
             if (e.elite) this._drawEliteAura(ctx, e);
             this._drawBacklight(ctx, e);
+            const recoiling = e.recoil > 0 && e.type !== 'boss';
+            if (recoiling) this._beginRecoil(ctx, e);
             e.draw(ctx);
             if (e.hitFlash > 0) this._drawHitFlash(ctx, e);
+            if (recoiling) ctx.restore();
         }
+    }
+
+    // Knock-back after a non-lethal hit: the body (and its flash) is shoved
+    // along the hit and squashed about its centre. Drawing only — e.x/e.y
+    // and the hitbox stay put. Closed by the ctx.restore() in draw().
+    _beginRecoil(ctx, e) {
+        const { dx, dy, squash } = recoilPose(e);
+        const angle = Math.atan2(e.recoilY ?? 0, e.recoilX ?? 1);
+        ctx.save();
+        ctx.translate(e.x + dx, e.y + dy);
+        ctx.rotate(angle);
+        ctx.scale(1 - squash, 1 + squash);
+        ctx.rotate(-angle);
+        ctx.translate(-e.x, -e.y);
     }
 
     // Coloured haze behind each creature so its dark body separates from the
